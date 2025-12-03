@@ -26,15 +26,11 @@ namespace Cliente
             }
             catch (SocketException ex)
             {
-                MessageBox.Show("No se puedo establecer conexión " + ex.Message,
-                    "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
+                MessageBox.Show("No se pudo establecer conexión " + ex.Message, "ERROR");
+                // si no se pudo conectar, dejamos flujo/remoto en null para que el UI reaccione
             }
 
+            // Los controles que dependen de login
             panPlaca.Enabled = false;
             chkLunes.Enabled = false;
             chkMartes.Enabled = false;
@@ -51,18 +47,22 @@ namespace Cliente
             string contraseña = txtPassword.Text;
             if (usuario == "" || contraseña == "")
             {
-                MessageBox.Show("Se requiere el ingreso de usuario y contraseña",
-                    "ADVERTENCIA");
+                MessageBox.Show("Se requiere el ingreso de usuario y contraseña", "ADVERTENCIA");
                 return;
             }
 
-            Pedido pedido = new Pedido
+            // Ya no construimos Pedido directamente en el formulario; usamos Protocolo para la operación
+            Respuesta respuesta;
+            try
             {
-                Comando = "INGRESO",
-                Parametros = new[] { usuario, contraseña }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+                respuesta = Protocolo.Protocolo.HazOperacion(flujo, "INGRESO", new[] { usuario, contraseña });
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show(ex.Message, "ERROR");
+                return;
+            }
+
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -80,51 +80,13 @@ namespace Cliente
             {
                 panPlaca.Enabled = false;
                 panLogin.Enabled = true;
-                MessageBox.Show("No se pudo ingresar, revise credenciales",
-                    "ERROR");
+                MessageBox.Show("No se pudo ingresar, revise credenciales", "ERROR");
                 txtUsuario.Focus();
             }
-        }
-
-        private Respuesta HazOperacion(Pedido pedido)
-        {
-            if(flujo == null)
+            else
             {
-                MessageBox.Show("No hay conexión", "ERROR");
-                return null;
+                MessageBox.Show("Respuesta: " + respuesta.Estado + " " + respuesta.Mensaje, "INFORMACIÓN");
             }
-            try
-            {
-                byte[] bufferTx = Encoding.UTF8.GetBytes(
-                    pedido.Comando + " " + string.Join(" ", pedido.Parametros));
-                
-                flujo.Write(bufferTx, 0, bufferTx.Length);
-
-                byte[] bufferRx = new byte[1024];
-                
-                int bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length);
-                
-                string mensaje = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                
-                var partes = mensaje.Split(' ');
-                
-                return new Respuesta
-                {
-                    Estado = partes[0],
-                    Mensaje = string.Join(" ", partes.Skip(1).ToArray())
-                };
-            }
-            catch (SocketException ex)
-            {
-                MessageBox.Show("Error al intentar transmitir " + ex.Message,
-                    "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
-            return null;
         }
 
         private void btnConsultar_Click(object sender, EventArgs e)
@@ -132,14 +94,18 @@ namespace Cliente
             string modelo = txtModelo.Text;
             string marca = txtMarca.Text;
             string placa = txtPlaca.Text;
-            
-            Pedido pedido = new Pedido
+
+            Respuesta respuesta = null;
+            try
             {
-                Comando = "CALCULO",
-                Parametros = new[] { modelo, marca, placa }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+                respuesta = Protocolo.Protocolo.HazOperacion(flujo, "CALCULO", new[] { modelo, marca, placa });
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show("Error de conexión: " + ex.Message, "ERROR");
+                return;
+            }
+
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -148,78 +114,42 @@ namespace Cliente
 
             if (respuesta.Estado == "NOK")
             {
-                MessageBox.Show("Error en la solicitud.", "ERROR");
-                chkLunes.Checked = false;
-                chkMartes.Checked = false;
-                chkMiercoles.Checked = false;
-                chkJueves.Checked = false;
-                chkViernes.Checked = false;
+                MessageBox.Show("Error en la solicitud: " + respuesta.Mensaje, "ERROR");
+                chkLunes.Checked = chkMartes.Checked = chkMiercoles.Checked = chkJueves.Checked = chkViernes.Checked = false;
             }
             else
             {
                 var partes = respuesta.Mensaje.Split(' ');
-                MessageBox.Show("Se recibió: " + respuesta.Mensaje,
-                    "INFORMACIÓN");
-                byte resultado = Byte.Parse(partes[1]);
-                switch (resultado)
+                MessageBox.Show("Se recibió: " + respuesta.Mensaje, "INFORMACIÓN");
+                if (partes.Length >= 2 && byte.TryParse(partes[1], out byte resultado))
                 {
-                    case 0b00100000:
-                        chkLunes.Checked = true;
-                        chkMartes.Checked = false;
-                        chkMiercoles.Checked = false;
-                        chkJueves.Checked = false;
-                        chkViernes.Checked = false;
-                        break;
-                    case 0b00010000:
-                        chkMartes.Checked = true;
-                        chkLunes.Checked = false;
-                        chkMiercoles.Checked = false;
-                        chkJueves.Checked = false;
-                        chkViernes.Checked = false;
-                        break;
-                    case 0b00001000:
-                        chkMiercoles.Checked = true;
-                        chkLunes.Checked = false;
-                        chkMartes.Checked = false;
-                        chkJueves.Checked = false;
-                        chkViernes.Checked = false;
-                        break;
-                    case 0b00000100:
-                        chkJueves.Checked = true;
-                        chkLunes.Checked = false;
-                        chkMartes.Checked = false;
-                        chkMiercoles.Checked = false;
-                        chkViernes.Checked = false;
-                        break;
-                    case 0b00000010:
-                        chkViernes.Checked = true;
-                        chkLunes.Checked = false;
-                        chkMartes.Checked = false;
-                        chkMiercoles.Checked = false;
-                        chkJueves.Checked = false;
-                        break;
-                    default:
-                        chkLunes.Checked = false;
-                        chkMartes.Checked = false;
-                        chkMiercoles.Checked = false;
-                        chkJueves.Checked = false;
-                        chkViernes.Checked = false;
-                        break;
+                    chkLunes.Checked = (resultado == 0b00100000);
+                    chkMartes.Checked = (resultado == 0b00010000);
+                    chkMiercoles.Checked = (resultado == 0b00001000);
+                    chkJueves.Checked = (resultado == 0b00000100);
+                    chkViernes.Checked = (resultado == 0b00000010);
+                }
+                else
+                {
+                    // reset por seguridad
+                    chkLunes.Checked = chkMartes.Checked = chkMiercoles.Checked = chkJueves.Checked = chkViernes.Checked = false;
                 }
             }
         }
 
         private void btnNumConsultas_Click(object sender, EventArgs e)
         {
-            String mensaje = "hola";
-            
-            Pedido pedido = new Pedido
+            Respuesta respuesta = null;
+            try
             {
-                Comando = "CONTADOR",
-                Parametros = new[] { mensaje }
-            };
+                respuesta = Protocolo.Protocolo.HazOperacion(flujo, "CONTADOR", new[] { "hola" });
+            }
+            catch (ArgumentException ex)
+            {
+                MessageBox.Show("Error de conexión: " + ex.Message, "ERROR");
+                return;
+            }
 
-            Respuesta respuesta = HazOperacion(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -228,24 +158,25 @@ namespace Cliente
 
             if (respuesta.Estado == "NOK")
             {
-                MessageBox.Show("Error en la solicitud.", "ERROR");
-
+                MessageBox.Show("Error en la solicitud: " + respuesta.Mensaje, "ERROR");
             }
             else
             {
-                var partes = respuesta.Mensaje.Split(' ');
-                MessageBox.Show("El número de pedidos recibidos en este cliente es " + partes[0],
-                    "INFORMACIÓN");
+                MessageBox.Show("El número de pedidos recibidos en este cliente es " + respuesta.Mensaje, "INFORMACIÓN");
             }
         }
 
         private void FrmValidador_FormClosing(object sender, FormClosingEventArgs e)
         {
-            if (flujo != null)
-                flujo.Close();
-            if (remoto != null)
-                if (remoto.Connected)
+            try
+            {
+                flujo?.Close();
+                if (remoto != null && remoto.Connected)
+                {
                     remoto.Close();
+                }
+            }
+            catch { /* ignora errores al cerrar */ }
         }
     }
 }
