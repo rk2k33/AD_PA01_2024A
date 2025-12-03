@@ -1,4 +1,44 @@
 ﻿using System;
+// **************************
+// Práctica 07
+// Diana Rodriguez 
+// Fecha de realización: 26/11/2025
+// Fecha de entrega: 03/12/2025
+// Resultados:
+//   * Se utilizó GitHub para la gestión de versiones del proyecto,
+//     aplicando comandos básicos como clone, commit, push y pull.
+//   * Se clonó el repositorio desde GitHub utilizando la URL proporcionada,
+//     asegurando que el proyecto local estuviera sincronizado con la versión
+//     remota. Una vez clonado, se realizaron modificaciones en el código
+//     existentes para mejorar la estructura y legibilidad:
+//       - Se añadieron comentarios explicativos en las clases y métodos,
+//         describiendo su propósito y funcionamiento.
+//   * Se modificó el proyecto para incorporar una nueva clase Protocolo,
+//     la cual centraliza la lógica de comunicación entre cliente y servidor,
+//     haciendo uso de las clases Pedido y Respuesta.
+//   * Se actualizaron las clases Cliente y Servidor para que los métodos
+//     HazOperación y ResolverPedido sean implementados en la clase Protocolo,
+//     eliminando la dependencia directa de Pedido y Respuesta.
+// Conclusiones:
+//   * GitHub es una herramienta fundamental para la gestión de versiones,
+//     permitiendo mantener un historial claro de cambios y facilitar la
+//     colaboración en equipo.
+//   * La integración de la clase Protocolo mejoró la modularidad y la
+//     organización del código, centralizando la lógica del protocolo.
+//   * El uso de Visual Studio junto con GitHub simplifica el flujo de trabajo
+//     para proyectos en equipo.
+//   * Resolver problemas en clases existentes refuerza la importancia de
+//     pruebas y revisiones continuas durante el desarrollo.
+// Recomendaciones:
+//   * Mantener una estructura clara en los commits, utilizando mensajes
+//     descriptivos para facilitar el seguimiento de cambios.
+//   * Implementar pruebas unitarias para validar el correcto funcionamiento
+//     de la clase Protocolo y sus métodos.
+//   * Considerar la creación de ramas (branches) para nuevas funcionalidades,
+//     evitando afectar la rama principal durante el desarrollo.
+//   * Explorar herramientas de integración continua (CI) para automatizar
+//     compilación y pruebas en futuros proyectos.
+// **************************
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
@@ -9,8 +49,7 @@ namespace Cliente
 {
     public partial class FrmValidador : Form
     {
-        private TcpClient remoto;
-        private NetworkStream flujo;
+        private Protocolo.Protocolo protocolo;
 
         public FrmValidador()
         {
@@ -21,20 +60,14 @@ namespace Cliente
         {
             try
             {
-                remoto = new TcpClient("127.0.0.1", 8080);
-                flujo = remoto.GetStream();
+                protocolo = new Protocolo.Protocolo("127.0.0.1", 8080);
             }
             catch (SocketException ex)
             {
                 MessageBox.Show("No se puedo establecer conexión " + ex.Message,
                     "ERROR");
             }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
-
+    
             panPlaca.Enabled = false;
             chkLunes.Enabled = false;
             chkMartes.Enabled = false;
@@ -62,7 +95,7 @@ namespace Cliente
                 Parametros = new[] { usuario, contraseña }
             };
             
-            Respuesta respuesta = HazOperacion(pedido);
+            Respuesta respuesta = protocolo.ResolverPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -86,47 +119,7 @@ namespace Cliente
             }
         }
 
-        private Respuesta HazOperacion(Pedido pedido)
-        {
-            if(flujo == null)
-            {
-                MessageBox.Show("No hay conexión", "ERROR");
-                return null;
-            }
-            try
-            {
-                byte[] bufferTx = Encoding.UTF8.GetBytes(
-                    pedido.Comando + " " + string.Join(" ", pedido.Parametros));
-                
-                flujo.Write(bufferTx, 0, bufferTx.Length);
-
-                byte[] bufferRx = new byte[1024];
-                
-                int bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length);
-                
-                string mensaje = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                
-                var partes = mensaje.Split(' ');
-                
-                return new Respuesta
-                {
-                    Estado = partes[0],
-                    Mensaje = string.Join(" ", partes.Skip(1).ToArray())
-                };
-            }
-            catch (SocketException ex)
-            {
-                MessageBox.Show("Error al intentar transmitir " + ex.Message,
-                    "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
-            return null;
-        }
-
+        
         private void btnConsultar_Click(object sender, EventArgs e)
         {
             string modelo = txtModelo.Text;
@@ -139,7 +132,7 @@ namespace Cliente
                 Parametros = new[] { modelo, marca, placa }
             };
             
-            Respuesta respuesta = HazOperacion(pedido);
+            Respuesta respuesta = protocolo.ResolverPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -219,7 +212,7 @@ namespace Cliente
                 Parametros = new[] { mensaje }
             };
 
-            Respuesta respuesta = HazOperacion(pedido);
+            Respuesta respuesta = protocolo.ResolverPedido(pedido);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
@@ -241,11 +234,7 @@ namespace Cliente
 
         private void FrmValidador_FormClosing(object sender, FormClosingEventArgs e)
         {
-            if (flujo != null)
-                flujo.Close();
-            if (remoto != null)
-                if (remoto.Connected)
-                    remoto.Close();
+            protocolo.CerrarConexion();
         }
     }
 }
