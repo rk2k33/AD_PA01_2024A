@@ -1,6 +1,4 @@
 ﻿using System;
-using System.Linq;
-using System.Text;
 using System.Windows.Forms;
 using System.Net.Sockets;
 using Protocolo;
@@ -21,6 +19,7 @@ namespace Cliente
         {
             try
             {
+                // Conecta con el servidor al iniciar el formulario
                 remoto = new TcpClient("127.0.0.1", 8080);
                 flujo = remoto.GetStream();
             }
@@ -28,11 +27,6 @@ namespace Cliente
             {
                 MessageBox.Show("No se puedo establecer conexión " + ex.Message,
                     "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
             }
 
             panPlaca.Enabled = false;
@@ -56,27 +50,23 @@ namespace Cliente
                 return;
             }
 
-            Pedido pedido = new Pedido
-            {
-                Comando = "INGRESO",
-                Parametros = new[] { usuario, contraseña }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+            // Envia la solicitud de ingreso mediante la clase Protocolo
+            string respuesta = Protocolo.Protocolo.HazOperacion(
+                flujo, "INGRESO", new[] { usuario, contraseña });
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "OK" && respuesta.Mensaje == "ACCESO_CONCEDIDO")
+            if (respuesta == "OK ACCESO_CONCEDIDO")
             {
                 panPlaca.Enabled = true;
                 panLogin.Enabled = false;
                 MessageBox.Show("Acceso concedido", "INFORMACIÓN");
                 txtModelo.Focus();
             }
-            else if (respuesta.Estado == "NOK" && respuesta.Mensaje == "ACCESO_NEGADO")
+            else if (respuesta == "NOK ACCESO_NEGADO")
             {
                 panPlaca.Enabled = false;
                 panLogin.Enabled = true;
@@ -86,67 +76,23 @@ namespace Cliente
             }
         }
 
-        private Respuesta HazOperacion(Pedido pedido)
-        {
-            if(flujo == null)
-            {
-                MessageBox.Show("No hay conexión", "ERROR");
-                return null;
-            }
-            try
-            {
-                byte[] bufferTx = Encoding.UTF8.GetBytes(
-                    pedido.Comando + " " + string.Join(" ", pedido.Parametros));
-                
-                flujo.Write(bufferTx, 0, bufferTx.Length);
-
-                byte[] bufferRx = new byte[1024];
-                
-                int bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length);
-                
-                string mensaje = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                
-                var partes = mensaje.Split(' ');
-                
-                return new Respuesta
-                {
-                    Estado = partes[0],
-                    Mensaje = string.Join(" ", partes.Skip(1).ToArray())
-                };
-            }
-            catch (SocketException ex)
-            {
-                MessageBox.Show("Error al intentar transmitir " + ex.Message,
-                    "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
-            return null;
-        }
-
         private void btnConsultar_Click(object sender, EventArgs e)
         {
             string modelo = txtModelo.Text;
             string marca = txtMarca.Text;
             string placa = txtPlaca.Text;
-            
-            Pedido pedido = new Pedido
-            {
-                Comando = "CALCULO",
-                Parametros = new[] { modelo, marca, placa }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+
+            // Envia los datos del vehiculo mediante la clase Protocolo
+            string respuesta = Protocolo.Protocolo.HazOperacion(
+                flujo, "CALCULO", new[] { modelo, marca, placa });
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "NOK")
+            var partes = respuesta.Split(' ');
+            if (partes[0] == "NOK")
             {
                 MessageBox.Show("Error en la solicitud.", "ERROR");
                 chkLunes.Checked = false;
@@ -157,10 +103,10 @@ namespace Cliente
             }
             else
             {
-                var partes = respuesta.Mensaje.Split(' ');
-                MessageBox.Show("Se recibió: " + respuesta.Mensaje,
+                string mensaje = partes[1] + " " + partes[2];
+                MessageBox.Show("Se recibió: " + mensaje,
                     "INFORMACIÓN");
-                byte resultado = Byte.Parse(partes[1]);
+                byte resultado = Byte.Parse(partes[2]);
                 switch (resultado)
                 {
                     case 0b00100000:
@@ -212,29 +158,24 @@ namespace Cliente
         private void btnNumConsultas_Click(object sender, EventArgs e)
         {
             String mensaje = "hola";
-            
-            Pedido pedido = new Pedido
-            {
-                Comando = "CONTADOR",
-                Parametros = new[] { mensaje }
-            };
 
-            Respuesta respuesta = HazOperacion(pedido);
+            // Solicita el contador de consultas mediante la clase Protocolo
+            string respuesta = Protocolo.Protocolo.HazOperacion(
+                flujo, "CONTADOR", new[] { mensaje });
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "NOK")
+            var partes = respuesta.Split(' ');
+            if (partes[0] == "NOK")
             {
                 MessageBox.Show("Error en la solicitud.", "ERROR");
-
             }
             else
             {
-                var partes = respuesta.Mensaje.Split(' ');
-                MessageBox.Show("El número de pedidos recibidos en este cliente es " + partes[0],
+                MessageBox.Show("El número de pedidos recibidos en este cliente es " + partes[1],
                     "INFORMACIÓN");
             }
         }
