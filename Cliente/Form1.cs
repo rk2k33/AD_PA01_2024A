@@ -1,9 +1,6 @@
-﻿using System;
-using System.Linq;
-using System.Text;
+using System;
 using System.Windows.Forms;
 using System.Net.Sockets;
-using Protocolo;
 
 namespace Cliente
 {
@@ -11,12 +8,14 @@ namespace Cliente
     {
         private TcpClient remoto;
         private NetworkStream flujo;
+        private Protocolo.Protocolo protocolo = new Protocolo.Protocolo();
 
         public FrmValidador()
         {
             InitializeComponent();
         }
 
+        // Establece la conexión inicial con el servidor y deshabilita los controles de placa
         private void FrmValidador_Load(object sender, EventArgs e)
         {
             try
@@ -29,11 +28,6 @@ namespace Cliente
                 MessageBox.Show("No se puedo establecer conexión " + ex.Message,
                     "ERROR");
             }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
 
             panPlaca.Enabled = false;
             chkLunes.Enabled = false;
@@ -45,6 +39,7 @@ namespace Cliente
             chkSabado.Enabled = false;
         }
 
+        // Envía las credenciales al servidor mediante la clase Protocolo
         private void btnIniciar_Click(object sender, EventArgs e)
         {
             string usuario = txtUsuario.Text;
@@ -56,27 +51,28 @@ namespace Cliente
                 return;
             }
 
-            Pedido pedido = new Pedido
+            if (flujo == null)
             {
-                Comando = "INGRESO",
-                Parametros = new[] { usuario, contraseña }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+                MessageBox.Show("No hay conexión", "ERROR");
+                return;
+            }
+
+            string[] parametros = new string[] { usuario, contraseña };
+            string[] respuesta = protocolo.HazOperacion(flujo, "INGRESO", parametros);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "OK" && respuesta.Mensaje == "ACCESO_CONCEDIDO")
+            if (respuesta[0] == "OK" && respuesta[1] == "ACCESO_CONCEDIDO")
             {
                 panPlaca.Enabled = true;
                 panLogin.Enabled = false;
                 MessageBox.Show("Acceso concedido", "INFORMACIÓN");
                 txtModelo.Focus();
             }
-            else if (respuesta.Estado == "NOK" && respuesta.Mensaje == "ACCESO_NEGADO")
+            else if (respuesta[0] == "NOK" && respuesta[1] == "ACCESO_NEGADO")
             {
                 panPlaca.Enabled = false;
                 panLogin.Enabled = true;
@@ -86,67 +82,28 @@ namespace Cliente
             }
         }
 
-        private Respuesta HazOperacion(Pedido pedido)
-        {
-            if(flujo == null)
-            {
-                MessageBox.Show("No hay conexión", "ERROR");
-                return null;
-            }
-            try
-            {
-                byte[] bufferTx = Encoding.UTF8.GetBytes(
-                    pedido.Comando + " " + string.Join(" ", pedido.Parametros));
-                
-                flujo.Write(bufferTx, 0, bufferTx.Length);
-
-                byte[] bufferRx = new byte[1024];
-                
-                int bytesRx = flujo.Read(bufferRx, 0, bufferRx.Length);
-                
-                string mensaje = Encoding.UTF8.GetString(bufferRx, 0, bytesRx);
-                
-                var partes = mensaje.Split(' ');
-                
-                return new Respuesta
-                {
-                    Estado = partes[0],
-                    Mensaje = string.Join(" ", partes.Skip(1).ToArray())
-                };
-            }
-            catch (SocketException ex)
-            {
-                MessageBox.Show("Error al intentar transmitir " + ex.Message,
-                    "ERROR");
-            }
-            finally 
-            {
-                flujo?.Close();
-                remoto?.Close();
-            }
-            return null;
-        }
-
+        // Consulta el día de restricción para los datos del vehículo ingresados
         private void btnConsultar_Click(object sender, EventArgs e)
         {
             string modelo = txtModelo.Text;
             string marca = txtMarca.Text;
             string placa = txtPlaca.Text;
-            
-            Pedido pedido = new Pedido
+
+            if (flujo == null)
             {
-                Comando = "CALCULO",
-                Parametros = new[] { modelo, marca, placa }
-            };
-            
-            Respuesta respuesta = HazOperacion(pedido);
+                MessageBox.Show("No hay conexión", "ERROR");
+                return;
+            }
+
+            string[] parametros = new string[] { modelo, marca, placa };
+            string[] respuesta = protocolo.HazOperacion(flujo, "CALCULO", parametros);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "NOK")
+            if (respuesta[0] == "NOK")
             {
                 MessageBox.Show("Error en la solicitud.", "ERROR");
                 chkLunes.Checked = false;
@@ -157,8 +114,8 @@ namespace Cliente
             }
             else
             {
-                var partes = respuesta.Mensaje.Split(' ');
-                MessageBox.Show("Se recibió: " + respuesta.Mensaje,
+                string[] partes = respuesta[1].Split(' ');
+                MessageBox.Show("Se recibió: " + respuesta[1],
                     "INFORMACIÓN");
                 byte resultado = Byte.Parse(partes[1]);
                 switch (resultado)
@@ -209,36 +166,38 @@ namespace Cliente
             }
         }
 
+        // Solicita al servidor el número de consultas realizadas por este cliente
         private void btnNumConsultas_Click(object sender, EventArgs e)
         {
             String mensaje = "hola";
-            
-            Pedido pedido = new Pedido
-            {
-                Comando = "CONTADOR",
-                Parametros = new[] { mensaje }
-            };
 
-            Respuesta respuesta = HazOperacion(pedido);
+            if (flujo == null)
+            {
+                MessageBox.Show("No hay conexión", "ERROR");
+                return;
+            }
+
+            string[] parametros = new string[] { mensaje };
+            string[] respuesta = protocolo.HazOperacion(flujo, "CONTADOR", parametros);
             if (respuesta == null)
             {
                 MessageBox.Show("Hubo un error", "ERROR");
                 return;
             }
 
-            if (respuesta.Estado == "NOK")
+            if (respuesta[0] == "NOK")
             {
                 MessageBox.Show("Error en la solicitud.", "ERROR");
-
             }
             else
             {
-                var partes = respuesta.Mensaje.Split(' ');
+                string[] partes = respuesta[1].Split(' ');
                 MessageBox.Show("El número de pedidos recibidos en este cliente es " + partes[0],
                     "INFORMACIÓN");
             }
         }
 
+        // Cierra el flujo y el socket cuando se cierra la ventana
         private void FrmValidador_FormClosing(object sender, FormClosingEventArgs e)
         {
             if (flujo != null)
